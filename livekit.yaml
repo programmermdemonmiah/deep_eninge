@@ -8,7 +8,9 @@ rtc:
   tcp_port: 7881
   port_range_start: 7882
   port_range_end: 7882
-  use_external_ip: true
+  use_external_ip: false
+  nat_1to1_ips:
+    - 144.91.115.71
 
 keys:
   APIcLPShdtsfCR9: p7Lf5xQddkm2n0edpDBQTHfAaAge9yBgHFK1cMgsmaeB
