@@ -87,9 +87,10 @@ jobs:
       - name: Deploy to VPS
         uses: appleboy/ssh-action@v1.0.3
         with:
-          host: 144.91.115.71
+          host: ${{ secrets.SSH_HOST }}
           username: livekitengineftpuser
           key: ${{ secrets.SSH_KEY }}
+          password: ${{ secrets.SSH_PASSWORD }}
           debug: true
           envs: CONFIG_B64
           script: |
