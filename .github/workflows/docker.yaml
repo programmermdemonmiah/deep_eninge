@@ -76,25 +76,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # 📁 SFTP Upload (Secure FTP)
-      - name: SFTP Copy config to VPS
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_KEY }}
-          source: "livekit.yaml"
-          target: "/home/livekit_engine/"
+      # 📄 Prepare config for SSH upload
+      - name: 📄 Read config content
+        id: config
+        run: |
+          CONTENT=$(cat livekit.yaml | base64 -w 0)
+          echo "encoded_content=$CONTENT" >> $GITHUB_OUTPUT
 
-      # 🚀 Deploy via SSH
+      # 🚀 Deploy via SSH (Now handles BOTH file upload and restart)
       - name: Deploy to VPS
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
+          envs: CONFIG_B64
           script: |
-            # 🔐 Login to GHCR (better to use PAT if needed)
+            # 📁 Ensure directory exists
+            mkdir -p /home/livekit_engine/
+            
+            # 📄 Write config file (Decode from base64)
+            echo "$CONFIG_B64" | base64 -d > /home/livekit_engine/livekit.yaml
+            
+            # 🔐 Login to GHCR
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
 
             # 📦 Pull latest image
@@ -114,3 +118,5 @@ jobs:
               -v /home/livekit_engine/livekit.yaml:/livekit.yaml \
               ghcr.io/${{ github.repository }}:latest \
               --config /livekit.yaml
+        env:
+          CONFIG_B64: ${{ steps.config.outputs.encoded_content }}
