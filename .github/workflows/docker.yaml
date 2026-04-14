@@ -87,8 +87,8 @@ jobs:
       - name: Deploy to VPS
         uses: appleboy/ssh-action@v1.0.3
         with:
-          host: ${{ secrets.SSH_HOST }}
-          username: livekitengineftpuser
+          host: 144.91.115.71
+          username: root
           key: ${{ secrets.SSH_KEY }}
           password: ${{ secrets.SSH_PASSWORD }}
           debug: true
@@ -100,8 +100,8 @@ jobs:
             # 📄 Write config file (Decode from base64)
             echo "$CONFIG_B64" | base64 -d > /home/livekit_engine/livekit.yaml
             
-            # 🔐 Login to GHCR
-            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+            # 🔐 Login to GHCR using PAT token
+            echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u programmermdemonmiah --password-stdin
 
             # 📦 Pull latest image
             docker pull ghcr.io/${{ github.repository }}:latest
