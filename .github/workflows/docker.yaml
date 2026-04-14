@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - server
+      - main
     tags:
       - 'v*.*.*'
 
@@ -28,7 +28,7 @@ jobs:
             type=ref,event=branch
             type=semver,pattern=v{{version}}
             type=semver,pattern=v{{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/server' }}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
 
       - name: Set up Go
         uses: actions/setup-go@v6
