@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - master # publish to 'master' tag
+      - server # publish to 'server' tag
     tags:
       - 'v*.*.*' # publish on version tags, updates 'latest' tag
 jobs:
