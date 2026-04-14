@@ -23,12 +23,12 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: |
-            programmermdemonmiah/top-live-livekit-engine
+            programmermdemonmiah/top_live_livekit_engine
           tags: |
             type=ref,event=branch
             type=semver,pattern=v{{version}}
             type=semver,pattern=v{{major}}.{{minor}}
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/server' }}
 
       - name: Set up Go
         uses: actions/setup-go@v6
@@ -87,7 +87,7 @@ jobs:
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
           script: |
-            docker pull programmermdemonmiah/top-live-livekit-engine:latest
+            docker pull programmermdemonmiah/top_live_livekit_engine:latest
             
             docker stop livekit-engine || true
             docker rm livekit-engine || true
@@ -98,5 +98,5 @@ jobs:
               -p 7881:7881 \
               -p 7882:7882/udp \
               -v /home/livekit_engine/livekit.yaml:/livekit.yaml \
-              programmermdemonmiah/top-live-livekit-engine:latest \
+              programmermdemonmiah/top_live_livekit_engine:latest \
               --config /livekit.yaml
