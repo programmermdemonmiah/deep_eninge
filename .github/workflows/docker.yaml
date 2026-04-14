@@ -9,6 +9,7 @@ on:
   push:
     branches:
       - main
+      - server
     tags:
       - 'v*.*.*'
 
@@ -24,7 +25,7 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: |
-            ghcr.io/${{ github.repository }}
+            ghcr.io/programmermdemonmiah/top_live_livekit_engine
           tags: |
             type=ref,event=branch
             type=semver,pattern=v{{version}}
