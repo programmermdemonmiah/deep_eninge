@@ -2,12 +2,14 @@ name: Release + Auto Deploy
 
 permissions:
   contents: read
+  packages: write
 
 on:
   workflow_dispatch:
   push:
     branches:
       - main
+      - server
     tags:
       - 'v*.*.*'
 
@@ -16,14 +18,15 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v4
 
+      # 🔥 Dynamic image naming (BEST PRACTICE)
       - name: Docker meta
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@v5
         with:
           images: |
-            programmermdemonmiah/top_live_livekit_engine
+            ghcr.io/${{ github.repository }}
           tags: |
             type=ref,event=branch
             type=semver,pattern=v{{version}}
@@ -31,7 +34,7 @@ jobs:
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/server' }}
 
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
 
@@ -39,22 +42,24 @@ jobs:
         run: go mod download
 
       - name: Generate code
-        uses: magefile/mage-action@v4
+        uses: magefile/mage-action@v3
         with:
-          version: latest
           args: generate
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+        uses: docker/setup-buildx-action@v3
 
-      - name: Login to DockerHub
+      # 🔐 GHCR login
+      - name: Log in to GHCR
         uses: docker/login-action@v3
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
+      # 🐳 Build & Push
       - name: Build and Push Docker Image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v5
         with:
           context: .
           push: true
@@ -62,41 +67,51 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           provenance: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
   deploy:
     needs: docker
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v6
+      - uses: actions/checkout@v4
 
-      - name: Copy config to VPS
-        uses: appleboy/scp-action@v0.1.7
+      # 📁 Upload config
+      - name: Copy config to VPS via FTP
+        uses: ArielMejiaDev/ftp-upload-action@v1.3
         with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_KEY }}
-          source: "livekit.yaml"
-          target: "/home/livekit_engine/"
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local_path: "livekit.yaml"
+          remote_path: "/home/livekit_engine/livekit.yaml"
 
-      - name: Deploy to VPS via SSH
+      # 🚀 Deploy via SSH
+      - name: Deploy to VPS
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
           script: |
-            docker pull programmermdemonmiah/top_live_livekit_engine:latest
-            
+            # 🔐 Login to GHCR (better to use PAT if needed)
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+
+            # 📦 Pull latest image
+            docker pull ghcr.io/${{ github.repository }}:latest
+
+            # 🔄 Restart container safely
             docker stop livekit-engine || true
             docker rm livekit-engine || true
-            
+
+            # 🚀 Run container
             docker run -d \
               --name livekit-engine \
+              --restart always \
               -p 7880:7880 \
               -p 7881:7881 \
               -p 7882:7882/udp \
               -v /home/livekit_engine/livekit.yaml:/livekit.yaml \
-              programmermdemonmiah/top_live_livekit_engine:latest \
+              ghcr.io/${{ github.repository }}:latest \
               --config /livekit.yaml
