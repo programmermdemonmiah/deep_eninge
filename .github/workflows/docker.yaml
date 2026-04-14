@@ -62,6 +62,8 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           provenance: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
   deploy:
     needs: docker
@@ -71,14 +73,14 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v6
 
-      - name: Copy config to VPS
-        uses: appleboy/scp-action@v0.1.7
+      - name: Copy config to VPS via FTP
+        uses: ArielMejiaDev/ftp-upload-action@v1.3
         with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_KEY }}
-          source: "livekit.yaml"
-          target: "/home/livekit_engine/"
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local_path: "livekit.yaml"
+          remote_path: "/home/livekit_engine/livekit.yaml"
 
       - name: Deploy to VPS via SSH
         uses: appleboy/ssh-action@v1.0.3
