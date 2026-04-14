@@ -80,7 +80,7 @@ jobs:
       - name: 📁 Copy config via FTP
         run: |
           sudo apt-get update && sudo apt-get install -y lftp
-          lftp -c "set ftp:ssl-allow no; open -u ${{ secrets.FTP_USERNAME }},${{ secrets.FTP_PASSWORD }} ${{ secrets.FTP_SERVER }}; put -O /home/livekit_engine/ livekit.yaml"
+          lftp -c "set ftp:ssl-allow no; set ftp:passive-mode true; set net:timeout 10; set net:max-retries 1; open -u ${{ secrets.FTP_USERNAME }},${{ secrets.FTP_PASSWORD }} ${{ secrets.FTP_SERVER }}; put -O /home/livekit_engine/ livekit.yaml"
 
       # 🚀 Deploy via SSH
       - name: Deploy to VPS
