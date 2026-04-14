@@ -76,11 +76,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # 📁 Upload config
-      - name: 📁 Copy config via FTP
-        run: |
-          sudo apt-get update && sudo apt-get install -y lftp
-          lftp -d -c "set ftp:ssl-allow no; set ftp:passive-mode true; set net:timeout 10; set net:max-retries 1; open -u ${{ secrets.FTP_USER }},${{ secrets.FTP_PASSWORD }} ${{ secrets.FTP_SERVER }}; put -O /home/livekit_engine/ livekit.yaml"
+      # 📁 SFTP Upload (Secure FTP)
+      - name: SFTP Copy config to VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          source: "livekit.yaml"
+          target: "/home/livekit_engine/"
 
       # 🚀 Deploy via SSH
       - name: Deploy to VPS
