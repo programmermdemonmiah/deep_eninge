@@ -9,6 +9,8 @@ rtc:
   port_range_start: 50000
   port_range_end: 50020
   use_external_ip: false
+  nat_1to1_ips:
+    - 144.91.115.71
 
 keys:
   APIcLPShdtsfCR9: p7Lf5xQddkm2n0edpDBQTHfAaAge9yBgHFK1cMgsmaeB
