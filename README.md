@@ -320,4 +320,28 @@ LiveKit server is licensed under Apache License v2.0.
 </table>
 <!--END_REPO_NAV-->
 # top_live_livekit_engine
-# top_live_livekit_engine
+
+## CI/CD Setup
+
+This project uses GitHub Actions to build and push Docker images automatically.
+
+### Prerequisites
+
+You must add the following **Secrets** to your GitHub repository to enable DockerHub integration:
+
+1.  Open your repository on GitHub.
+2.  Go to **Settings** > **Secrets and variables** > **Actions**.
+3.  Click **New repository secret** for each of the following:
+
+| Secret Name | Description |
+| :--- | :--- |
+| `DOCKERHUB_USERNAME` | Your DockerHub username. |
+| `DOCKERHUB_TOKEN` | Your DockerHub Personal Access Token (PAT). |
+
+### Automated Workflow
+
+- **Triggers**: 
+  - On every push to the `main` branch.
+  - On every new version tag (e.g., `v1.0.0`).
+- **Docker Image**: `programmermdemonmiah/top-live-livekit-engine`
+- **Platforms**: `linux/amd64`, `linux/arm64`
