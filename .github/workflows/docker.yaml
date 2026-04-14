@@ -64,7 +64,7 @@ jobs:
           provenance: false
 
   deploy:
-    needs: docker
+    needs: Docker
     runs-on: ubuntu-latest
 
     steps:
