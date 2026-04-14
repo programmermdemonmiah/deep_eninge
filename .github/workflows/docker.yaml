@@ -68,6 +68,18 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Copy config to VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          source: "livekit.yaml"
+          target: "/home/livekit_engine/"
+
       - name: Deploy to VPS via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -76,12 +88,15 @@ jobs:
           key: ${{ secrets.SSH_KEY }}
           script: |
             docker pull programmermdemonmiah/top-live-livekit-engine:latest
-
+            
             docker stop livekit-engine || true
             docker rm livekit-engine || true
-
+            
             docker run -d \
               --name livekit-engine \
               -p 7880:7880 \
               -p 7881:7881 \
-              programmermdemonmiah/top-live-livekit-engine:latest
+              -p 7882:7882/udp \
+              -v /home/livekit_engine/livekit.yaml:/livekit.yaml \
+              programmermdemonmiah/top-live-livekit-engine:latest \
+              --config /livekit.yaml
