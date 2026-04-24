@@ -153,3 +153,4 @@ The core deployment relies on a GitHub Actions autonomous infrastructure (`.gith
    - It forcefully stops (`docker stop livekit-engine`) and removes the active instance.
 4. **Data Sync**: The runner base64-encodes your newest `livekit.yaml` contents, transfers over network arrays, and reconstructs the pristine config file locally in `/home/livekit_engine/livekit.yaml`.
 5. **Wakeup & Port Restructure**: Docker fires up the LiveKit container permanently attached to the new codebase.
+# livekit_engine
