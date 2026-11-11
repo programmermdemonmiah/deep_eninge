@@ -1,0 +1,40 @@
+# Version control & CI
+.git
+.github
+.gitignore
+
+# Local compiled binaries and object files
+livekit-server
+bin/
+dist/
+*.o
+*.a
+*.so
+
+# Sensitive keys and secrets (prevent accidental leakage into images)
+serverkey*
+*.key
+*.pem
+*.crt
+*.cert
+.env
+.env.*
+!.env.example
+
+# Temporary, OS and editor files
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~
+
+# Logs and test outputs
+*.log
+coverage.txt
+profile.out
+
+# Documentation and non-build assets
+deploy/
+*.md
+NOTICE
+

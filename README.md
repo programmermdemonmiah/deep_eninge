@@ -100,22 +100,60 @@ When you are ready to test the compiled physical executable artifact natively on
 
 ## 🐳 5. Docker Full System & Container Anatomy
 
-The custom deployment runs exclusively inside a Docker Container environment isolating the Golang service from the physical server OS. 
+The custom deployment runs exclusively inside a Docker Container environment isolating the Golang service from the physical server OS.
 
 ### Docker Container Anatomy
-1. **Base Image Context (`Dockerfile`)**: It uses a multistage build (`golang:1.25-alpine`) to compile the binary, then dumps the binary directly into a slim distroless container. This prevents OS bloat.
-2. **Restart Policy**: Bound with `--restart always`. If the server loses power, Docker auto-revives the stream on boot.
+1. **Base Image Context (`Dockerfile`)**: It uses a clean multi-stage build (`golang:1.25-alpine` -> `alpine:3.21`) to compile statically linked binaries with stripped symbols (`-ldflags "-s -w"`), resulting in an ultra-lightweight, secure image.
+2. **Built-in CA Certificates & Timezone Data**: Ensures TLS/HTTPS webhooks, egress/ingress, and TURN auth operate properly.
+3. **Port Map & Exposure**:
+   - `7880/tcp`: HTTP Signaling, Room Management REST API, and WHIP/WHEP ingress.
+   - `7881/tcp`: WebRTC ICE fallback over TCP (for users behind restricted corporate firewalls).
+   - `7882/udp`: WebRTC TURN/ICE signaling over UDP.
+   - `50000-50020/udp`: High-throughput WebRTC media packet distribution (configured in `livekit.yaml`).
+4. **Health Check**: Native container health check validates LiveKit's `/` endpoint every 15s.
 
-### How to Simulate the Docker Running System Locally
-To emulate the exact Linux environment that your Contabo production server utilizes:
+---
 
-1. **Construct Image Stack:** Build the standard GHCR-compatible image directly into Docker daemon:
+### Option A: Run via Docker Compose (Recommended)
+
+1. **Start LiveKit Engine**:
+   ```bash
+   docker compose up -d
+   ```
+
+2. **Check Logs**:
+   ```bash
+   docker compose logs -f
+   ```
+
+3. **Check Container Health Status**:
+   ```bash
+   docker compose ps
+   ```
+
+4. **Stop Container**:
+   ```bash
+   docker compose down
+   ```
+
+#### Distributed Mode with Redis (Optional Cluster Setup):
+To run LiveKit alongside a dedicated Redis instance for multi-node room synchronization:
+```bash
+docker compose -f docker-compose.cluster.yml up -d
+```
+
+---
+
+### Option B: Run via Standard Docker CLI
+
+1. **Construct Image Stack:**
+   Build the Docker image locally:
    ```bash
    docker build -t livekit-engine-local .
    ```
    
-2. **Execute Full Environment Map:**
-   Boot the container and map the WebRTC Networking Ports (`7880-7882`, `50000-50020`) safely out to the internet, and inject `livekit.yaml` seamlessly through Docker volumes (`-v`).
+2. **Execute Container:**
+   Boot the container and map the WebRTC Networking Ports (`7880-7882`, `50000-50020`), injecting `livekit.yaml` through Docker volumes:
    
    ```bash
    docker run --rm -d \
@@ -124,14 +162,19 @@ To emulate the exact Linux environment that your Contabo production server utili
      -p 7881:7881 \
      -p 7882:7882/udp \
      -p 50000-50020:50000-50020/udp \
-     -v $(pwd)/livekit.yaml:/livekit.yaml \
+     -v $(pwd)/livekit.yaml:/etc/livekit.yaml:ro \
      livekit-engine-local \
-     --config /livekit.yaml
+     --config /etc/livekit.yaml
    ```
 
-3. **Check Runtime Health:** Read the logs in real-time.
+3. **Check Runtime Health & Logs:**
    ```bash
    docker logs -f livekit-engine
+   ```
+
+4. **Verify Health Endpoint:**
+   ```bash
+   curl -I http://localhost:7880/
    ```
 
 ---

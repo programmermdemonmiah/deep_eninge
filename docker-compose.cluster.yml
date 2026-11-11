@@ -1,0 +1,62 @@
+# Docker Compose setup with Redis for distributed multi-node LiveKit deployment
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: livekit-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  livekit:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: livekit-engine:latest
+    container_name: livekit-engine
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    ports:
+      # HTTP API, WebSocket signaling & WHIP/WHEP ingress
+      - "7880:7880"
+      # WebRTC over TCP (ICE TCP fallback)
+      - "7881:7881"
+      # WebRTC over UDP (TURN / ICE)
+      - "7882:7882/udp"
+      # WebRTC UDP media port range (matches livekit.yaml)
+      - "50000-50020:50000-50020/udp"
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+    environment:
+      - LIVEKIT_REDIS_ADDRESS=redis:6379
+      - LIVEKIT_CONFIG_FILE=/etc/livekit.yaml
+    command: ["--config", "/etc/livekit.yaml"]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:7880/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  redis-data:
+
