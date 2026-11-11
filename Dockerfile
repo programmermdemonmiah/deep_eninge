@@ -23,7 +23,8 @@ COPY version/ version/
 
 # Compile statically linked binary with stripped symbols
 # Uses TARGETARCH when provided (e.g. buildx multi-arch), or defaults to native Go arch
-RUN CGO_ENABLED=0 GOOS=linux ${TARGETARCH:+GOARCH=$TARGETARCH} go build \
+RUN if [ -n "$TARGETARCH" ]; then export GOARCH="$TARGETARCH"; fi && \
+    CGO_ENABLED=0 GOOS=linux go build \
     -ldflags "-s -w" \
     -a -o /workspace/livekit-server ./cmd/server
 
