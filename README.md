@@ -216,37 +216,41 @@ only the backend server may reach them.
 
 Production is deployed by `.github/workflows/docker.yaml` on every push to
 `main` (it uploads `livekit.yaml` and runs `docker run` for `livekit-engine`
-and `livekit-node-exporter`). `docker-compose.yml` has the same setup for
-compose-based installs (there the bind addresses come from `.env`).
+and `livekit-node-exporter`). `docker-compose.yml` has the same services for
+compose-based installs.
 
-Replace `BACKEND_IP` with the backend VPS's public IP.
-
-1. On the LiveKit server, firewall first:
+1. GitHub → this repo → Settings → Secrets and variables → Actions →
+   **Secrets**: `METRICS_USER` (e.g. `monitor`) and `METRICS_PASSWORD`
+   (a long random string of letters/digits, e.g. `openssl rand -hex 24`).
+   With `METRICS_PASSWORD` set, the deploy turns on basic auth for both
+   exporters (LiveKit `prometheus.username/password`, node-exporter
+   `--web.config.file` with a bcrypt hash) and only then listens on all
+   interfaces. Without it both stay on 127.0.0.1.
+2. Recommended in addition, on the LiveKit server (`BACKEND_IP` = the backend
+   VPS's public IP):
 
    ```bash
-   # node-exporter uses the host network, so ufw applies to it
    sudo ufw allow from BACKEND_IP to any port 9100 proto tcp
    sudo ufw deny 9100/tcp
-   # 6789 is published by Docker, which bypasses ufw: filter it in DOCKER-USER
+   # 6789 is published by Docker, which bypasses ufw:
    sudo iptables -I DOCKER-USER -p tcp --dport 6789 ! -s BACKEND_IP -j DROP
    sudo apt-get install -y iptables-persistent && sudo netfilter-persistent save
    ```
 
-2. GitHub → this repo → Settings → Secrets and variables → Actions →
-   **Variables**: `LIVEKIT_METRICS_BIND` = `0.0.0.0`,
-   `NODE_EXPORTER_LISTEN` = `0.0.0.0:9100`. (Without them both stay on
-   127.0.0.1 and the backend cannot reach them.)
+3. Re-run the "docker" workflow (Actions → Run workflow) when no one is live:
+   the deploy restarts LiveKit.
+4. On the backend server's `.env`: `LIVEKIT_METRICS_USER` /
+   `LIVEKIT_METRICS_PASSWORD` = the same values, then recreate the backend
+   container. The admin Server Monitor scrapes `http://<LiveKit host>:6789`
+   and `:9100` by default, so no URL has to be typed.
 
-3. Push to `main` (or re-run the workflow) when no one is live: the deploy
-   restarts LiveKit.
+Optional overrides (repo **Variables**): `LIVEKIT_METRICS_BIND`,
+`NODE_EXPORTER_LISTEN`.
 
 Check: from the backend server `curl -s http://LIVEKIT_IP:6789/metrics | head`
 and `curl -s http://LIVEKIT_IP:9100/metrics | head` answer; from any other
 machine both time out.
 
-Optional basic auth for 6789: add `username`/`password` under `prometheus:` in
-`livekit.yaml` on the server only (not in git) and use
-`http://user:pass@LIVEKIT_IP:6789/metrics` in the admin panel.
 
 ### Admin panel
 

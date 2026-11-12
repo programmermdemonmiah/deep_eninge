@@ -93,13 +93,38 @@ jobs:
           key: ${{ secrets.SSH_KEY }}
           password: ${{ secrets.SSH_PASSWORD }}
           debug: true
-          envs: CONFIG_B64
+          envs: CONFIG_B64,METRICS_USER,METRICS_PASSWORD,METRICS_BIND_OVERRIDE,NODE_EXPORTER_LISTEN_OVERRIDE
           script: |
             # 📁 Ensure directory exists
             mkdir -p /home/livekit_engine/
             
             # 📄 Write config file (Decode from base64)
             echo "$CONFIG_B64" | base64 -d > /home/livekit_engine/livekit.yaml
+
+            # 📊 Server Monitor metrics (ports 6789 LiveKit, 9100 node-exporter).
+            # With METRICS_PASSWORD set, both exporters require basic auth and
+            # listen on all interfaces; without it they stay on 127.0.0.1.
+            METRICS_BIND=127.0.0.1
+            NODE_LISTEN=127.0.0.1:9100
+            NODE_ARGS=""
+            echo "# no basic auth" > /home/livekit_engine/node-exporter-web.yml
+            if [ -n "$METRICS_PASSWORD" ]; then
+              METRICS_USER="${METRICS_USER:-monitor}"
+              case "$METRICS_USER$METRICS_PASSWORD" in
+                *[!A-Za-z0-9_-]*) echo "METRICS_USER/METRICS_PASSWORD may only use letters, digits, _ and -"; exit 1 ;;
+              esac
+              # LiveKit: prometheus.username/password in the uploaded config
+              sed -i "s/^prometheus:\$/prometheus:\n  username: ${METRICS_USER}\n  password: ${METRICS_PASSWORD}/" /home/livekit_engine/livekit.yaml
+              # node-exporter: web config with a bcrypt hash
+              HASH=$(docker run --rm httpd:2.4-alpine htpasswd -nbBC 10 "$METRICS_USER" "$METRICS_PASSWORD" | cut -d: -f2- | tr -d '\r\n')
+              printf 'basic_auth_users:\n  %s: %s\n' "$METRICS_USER" "$HASH" > /home/livekit_engine/node-exporter-web.yml
+              chmod 644 /home/livekit_engine/node-exporter-web.yml
+              NODE_ARGS="--web.config.file=/etc/node-exporter-web.yml"
+              METRICS_BIND=0.0.0.0
+              NODE_LISTEN=0.0.0.0:9100
+            fi
+            METRICS_BIND="${METRICS_BIND_OVERRIDE:-$METRICS_BIND}"
+            NODE_LISTEN="${NODE_EXPORTER_LISTEN_OVERRIDE:-$NODE_LISTEN}"
             
             # 🔐 Login to GHCR using PAT token
             echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u programmermdemonmiah --password-stdin
@@ -119,7 +144,7 @@ jobs:
               -p 7881:7881 \
               -p 7882:7882/udp \
               -p 50000-50020:50000-50020/udp \
-              -p ${{ vars.LIVEKIT_METRICS_BIND || '127.0.0.1' }}:6789:6789 \
+              -p ${METRICS_BIND}:6789:6789 \
               -v /home/livekit_engine/livekit.yaml:/livekit.yaml \
               ghcr.io/${{ github.repository }}:latest \
               --config /livekit.yaml
@@ -138,10 +163,15 @@ jobs:
               -v /proc:/host/proc:ro \
               -v /sys:/host/sys:ro \
               -v /:/rootfs:ro,rslave \
+              -v /home/livekit_engine/node-exporter-web.yml:/etc/node-exporter-web.yml:ro \
               prom/node-exporter:v1.8.2 \
               --path.procfs=/host/proc \
               --path.sysfs=/host/sys \
               --path.rootfs=/rootfs \
-              --web.listen-address=${{ vars.NODE_EXPORTER_LISTEN || '127.0.0.1:9100' }}
+              --web.listen-address=${NODE_LISTEN} ${NODE_ARGS}
         env:
           CONFIG_B64: ${{ steps.config.outputs.encoded_content }}
+          METRICS_USER: ${{ secrets.METRICS_USER }}
+          METRICS_PASSWORD: ${{ secrets.METRICS_PASSWORD }}
+          METRICS_BIND_OVERRIDE: ${{ vars.LIVEKIT_METRICS_BIND }}
+          NODE_EXPORTER_LISTEN_OVERRIDE: ${{ vars.NODE_EXPORTER_LISTEN }}
