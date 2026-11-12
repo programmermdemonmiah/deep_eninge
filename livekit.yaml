@@ -15,3 +15,11 @@ keys:
 
 logging:
   level: debug
+
+# Prometheus metrics for the Maya Live admin Server Monitor (rooms,
+# participants, media bandwidth, LiveKit process CPU/memory).
+# docker-compose publishes it on 127.0.0.1 only unless LIVEKIT_METRICS_BIND is
+# set; read README "Server Monitor metrics" before opening it to the backend.
+# Optional basic auth: add username/password here on the server only.
+prometheus:
+  port: 6789

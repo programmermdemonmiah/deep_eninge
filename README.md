@@ -197,3 +197,60 @@ The core deployment relies on a GitHub Actions autonomous infrastructure (`.gith
 4. **Data Sync**: The runner base64-encodes your newest `livekit.yaml` contents, transfers over network arrays, and reconstructs the pristine config file locally in `/home/livekit_engine/livekit.yaml`.
 5. **Wakeup & Port Restructure**: Docker fires up the LiveKit container permanently attached to the new codebase.
 # livekit_engine
+
+## 📊 7. Server Monitor metrics (Maya Live admin panel)
+
+The Maya Live admin page **Server Monitor → LiveKit Engine** reads rooms and
+participants from the LiveKit API. For the LiveKit host's CPU, memory, load,
+network and media bandwidth it scrapes two Prometheus endpoints on this server:
+
+| Port | Exporter | What |
+|---|---|---|
+| 6789 | LiveKit (`prometheus.port` in `livekit.yaml`) | rooms, participants, tracks, media bytes in/out, LiveKit process CPU/RAM |
+| 9100 | `node-exporter` service in `docker-compose.yml` | host CPU, memory, load, disk, network |
+
+Both listen on **127.0.0.1 only** by default. Never open them to the internet:
+only the backend server may reach them.
+
+### Deploy steps
+
+Production is deployed by `.github/workflows/docker.yaml` on every push to
+`main` (it uploads `livekit.yaml` and runs `docker run` for `livekit-engine`
+and `livekit-node-exporter`). `docker-compose.yml` has the same setup for
+compose-based installs (there the bind addresses come from `.env`).
+
+Replace `BACKEND_IP` with the backend VPS's public IP.
+
+1. On the LiveKit server, firewall first:
+
+   ```bash
+   # node-exporter uses the host network, so ufw applies to it
+   sudo ufw allow from BACKEND_IP to any port 9100 proto tcp
+   sudo ufw deny 9100/tcp
+   # 6789 is published by Docker, which bypasses ufw: filter it in DOCKER-USER
+   sudo iptables -I DOCKER-USER -p tcp --dport 6789 ! -s BACKEND_IP -j DROP
+   sudo apt-get install -y iptables-persistent && sudo netfilter-persistent save
+   ```
+
+2. GitHub → this repo → Settings → Secrets and variables → Actions →
+   **Variables**: `LIVEKIT_METRICS_BIND` = `0.0.0.0`,
+   `NODE_EXPORTER_LISTEN` = `0.0.0.0:9100`. (Without them both stay on
+   127.0.0.1 and the backend cannot reach them.)
+
+3. Push to `main` (or re-run the workflow) when no one is live: the deploy
+   restarts LiveKit.
+
+Check: from the backend server `curl -s http://LIVEKIT_IP:6789/metrics | head`
+and `curl -s http://LIVEKIT_IP:9100/metrics | head` answer; from any other
+machine both time out.
+
+Optional basic auth for 6789: add `username`/`password` under `prometheus:` in
+`livekit.yaml` on the server only (not in git) and use
+`http://user:pass@LIVEKIT_IP:6789/metrics` in the admin panel.
+
+### Admin panel
+
+Streaming Engine → **Server Monitor: LiveKit host metrics**:
+
+- LiveKit metrics URL: `http://LIVEKIT_IP:6789/metrics`
+- Node exporter URL: `http://LIVEKIT_IP:9100/metrics`

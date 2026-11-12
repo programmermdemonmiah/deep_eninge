@@ -119,8 +119,29 @@ jobs:
               -p 7881:7881 \
               -p 7882:7882/udp \
               -p 50000-50020:50000-50020/udp \
+              -p ${{ vars.LIVEKIT_METRICS_BIND || '127.0.0.1' }}:6789:6789 \
               -v /home/livekit_engine/livekit.yaml:/livekit.yaml \
               ghcr.io/${{ github.repository }}:latest \
               --config /livekit.yaml
+
+            # 📊 node-exporter for the Maya Live admin Server Monitor (host
+            # CPU/memory/load/disk/network). Host network so ufw applies.
+            # 127.0.0.1 unless the NODE_EXPORTER_LISTEN repo variable is set;
+            # see README "Server Monitor metrics" for the firewall rules first.
+            docker stop livekit-node-exporter || true
+            docker rm livekit-node-exporter || true
+            docker run -d \
+              --name livekit-node-exporter \
+              --restart always \
+              --net host \
+              --pid host \
+              -v /proc:/host/proc:ro \
+              -v /sys:/host/sys:ro \
+              -v /:/rootfs:ro,rslave \
+              prom/node-exporter:v1.8.2 \
+              --path.procfs=/host/proc \
+              --path.sysfs=/host/sys \
+              --path.rootfs=/rootfs \
+              --web.listen-address=${{ vars.NODE_EXPORTER_LISTEN || '127.0.0.1:9100' }}
         env:
           CONFIG_B64: ${{ steps.config.outputs.encoded_content }}
