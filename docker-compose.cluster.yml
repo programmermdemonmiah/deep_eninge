@@ -39,10 +39,6 @@ services:
       - "7882:7882/udp"
       # WebRTC UDP media port range (matches livekit.yaml)
       - "50000-50020:50000-50020/udp"
-      # Prometheus metrics (prometheus.port in livekit.yaml). 127.0.0.1 by
-      # default; set LIVEKIT_METRICS_BIND=0.0.0.0 only together with the
-      # DOCKER-USER firewall rule in the README.
-      - "${LIVEKIT_METRICS_BIND:-127.0.0.1}:6789:6789"
     volumes:
       - ./livekit.yaml:/etc/livekit.yaml:ro
     environment:
@@ -55,31 +51,6 @@ services:
       timeout: 5s
       retries: 3
       start_period: 5s
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-  # Host CPU / memory / load / disk / network for the Maya Live admin Server
-  # Monitor. Host network so ufw rules apply to it (Docker-published ports
-  # bypass ufw). Listens on 127.0.0.1 unless NODE_EXPORTER_LISTEN is set; see
-  # README "Server Monitor metrics".
-  node-exporter:
-    image: prom/node-exporter:v1.8.2
-    container_name: livekit-node-exporter
-    restart: unless-stopped
-    network_mode: host
-    pid: host
-    command:
-      - --path.procfs=/host/proc
-      - --path.sysfs=/host/sys
-      - --path.rootfs=/rootfs
-      - --web.listen-address=${NODE_EXPORTER_LISTEN:-127.0.0.1:9100}
-    volumes:
-      - /proc:/host/proc:ro
-      - /sys:/host/sys:ro
-      - /:/rootfs:ro,rslave
     logging:
       driver: "json-file"
       options:

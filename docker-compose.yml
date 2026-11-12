@@ -1,4 +1,48 @@
+# Production LiveKit for Maya Live. Deploy on the server with:
+#   cd ~/apps/streamingengine && git pull && docker compose up -d --build
+# Everything server-specific comes from .env next to this file (see
+# .env.example): NODE_IP, LIVEKIT_KEYS, LIVEKIT_METRICS_USER/PASSWORD, ...
 services:
+  # Writes the configs the containers below start with:
+  #   /out/livekit.yaml  livekit.yaml plus the metrics login (or without the
+  #                      prometheus block when no LIVEKIT_METRICS_PASSWORD)
+  #   /out/web.yml       node-exporter basic auth (bcrypt hash)
+  #   /out/listen        node-exporter listen address
+  # No secret is stored in git; it is read from .env on every start.
+  metrics-auth:
+    image: httpd:2.4-alpine
+    restart: "no"
+    environment:
+      LIVEKIT_METRICS_USER: ${LIVEKIT_METRICS_USER:-monitor}
+      LIVEKIT_METRICS_PASSWORD: ${LIVEKIT_METRICS_PASSWORD:-}
+      NODE_EXPORTER_LISTEN: ${NODE_EXPORTER_LISTEN:-}
+    volumes:
+      - ./livekit.yaml:/src/livekit.yaml:ro
+      - metrics-config:/out
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        U="$$LIVEKIT_METRICS_USER"; P="$$LIVEKIT_METRICS_PASSWORD"
+        echo '# no basic auth' > /out/web.yml
+        if [ -n "$$P" ]; then
+          case "$$U$$P" in
+            *[!A-Za-z0-9_-]*) echo "LIVEKIT_METRICS_USER/PASSWORD may only use letters, digits, _ and -"; exit 1 ;;
+          esac
+          # LiveKit: add username/password under prometheus:
+          awk -v u="$$U" -v p="$$P" '{ print } /^prometheus:[[:space:]]*$$/ { print "  username: " u; print "  password: " p }' /src/livekit.yaml > /out/livekit.yaml
+          HASH=$$(htpasswd -nbBC 10 "$$U" "$$P" | cut -d: -f2- | tr -d '\r\n')
+          printf 'basic_auth_users:\n  %s: %s\n' "$$U" "$$HASH" > /out/web.yml
+          echo "$${NODE_EXPORTER_LISTEN:-0.0.0.0:9100}" > /out/listen
+          echo "metrics: basic auth on, listening on all interfaces"
+        else
+          # No password: LiveKit metrics off, node-exporter on localhost only.
+          awk '/^prometheus:[[:space:]]*$$/ { skip = 1; next } skip && /^[[:space:]]/ { next } { skip = 0; print }' /src/livekit.yaml > /out/livekit.yaml
+          echo "$${NODE_EXPORTER_LISTEN:-127.0.0.1:9100}" > /out/listen
+          echo "metrics: no LIVEKIT_METRICS_PASSWORD, LiveKit metrics off, node-exporter on 127.0.0.1"
+        fi
+        chmod 644 /out/livekit.yaml /out/web.yml /out/listen
+
   livekit:
     build:
       context: .
@@ -6,6 +50,13 @@ services:
     image: livekit-engine:latest
     container_name: livekit-engine
     restart: unless-stopped
+    depends_on:
+      metrics-auth:
+        condition: service_completed_successfully
+    # NODE_IP and LIVEKIT_KEYS ("key: secret") from .env override livekit.yaml.
+    env_file:
+      - path: .env
+        required: false
     ports:
       # HTTP API, WebSocket signaling & WHIP/WHEP ingress
       - "7880:7880"
@@ -15,19 +66,12 @@ services:
       - "7882:7882/udp"
       # WebRTC UDP media port range (must match rtc.port_range in livekit.yaml)
       - "50000-50020:50000-50020/udp"
-      # Prometheus metrics (prometheus.port in livekit.yaml). 127.0.0.1 by
-      # default; set LIVEKIT_METRICS_BIND=0.0.0.0 only together with the
-      # DOCKER-USER firewall rule in the README.
-      - "${LIVEKIT_METRICS_BIND:-127.0.0.1}:6789:6789"
+      # Prometheus metrics; only served when LIVEKIT_METRICS_PASSWORD is set,
+      # and then it needs the basic-auth login.
+      - "${LIVEKIT_METRICS_BIND:-0.0.0.0}:6789:6789"
     volumes:
-      - ./livekit.yaml:/etc/livekit.yaml:ro
-    environment:
-      # Optional environment variable overrides (uncomment as needed)
-      # - NODE_IP=${NODE_IP:-144.91.115.71}
-      # - LIVEKIT_KEYS=${LIVEKIT_KEYS}
-      # - LIVEKIT_LOGGING_LEVEL=${LIVEKIT_LOGGING_LEVEL:-debug}
-      - LIVEKIT_CONFIG_FILE=/etc/livekit.yaml
-    command: ["--config", "/etc/livekit.yaml"]
+      - metrics-config:/etc/lk:ro
+    command: ["--config", "/etc/lk/livekit.yaml"]
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:7880/ || exit 1"]
       interval: 15s
@@ -41,26 +85,30 @@ services:
         max-file: "3"
 
   # Host CPU / memory / load / disk / network for the Maya Live admin Server
-  # Monitor. Host network so ufw rules apply to it (Docker-published ports
-  # bypass ufw). Listens on 127.0.0.1 unless NODE_EXPORTER_LISTEN is set; see
-  # README "Server Monitor metrics".
+  # Monitor. Host network so ufw rules apply to it. Basic auth and listen
+  # address come from metrics-auth.
   node-exporter:
     image: prom/node-exporter:v1.8.2
     container_name: livekit-node-exporter
     restart: unless-stopped
     network_mode: host
     pid: host
+    depends_on:
+      metrics-auth:
+        condition: service_completed_successfully
+    entrypoint: ["/bin/sh", "-c"]
     command:
-      - --path.procfs=/host/proc
-      - --path.sysfs=/host/sys
-      - --path.rootfs=/rootfs
-      - --web.listen-address=${NODE_EXPORTER_LISTEN:-127.0.0.1:9100}
+      - exec /bin/node_exporter --path.procfs=/host/proc --path.sysfs=/host/sys --path.rootfs=/rootfs --web.config.file=/etc/ne/web.yml --web.listen-address="$$(cat /etc/ne/listen)"
     volumes:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
       - /:/rootfs:ro,rslave
+      - metrics-config:/etc/ne:ro
     logging:
       driver: "json-file"
       options:
         max-size: "10m"
         max-file: "3"
+
+volumes:
+  metrics-config:

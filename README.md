@@ -179,82 +179,68 @@ docker compose -f docker-compose.cluster.yml up -d
 
 ---
 
-## 🚢 6. Full CI/CD Deployment Architecture (Production)
+## 🚢 6. Production deployment (docker compose on the server)
 
-The core deployment relies on a GitHub Actions autonomous infrastructure (`.github/workflows/docker.yaml`). You do not manual SSH to update code!
+There is no GitHub Actions deploy any more: pushing to GitHub never restarts
+LiveKit. Production runs from a clone of this repo on the LiveKit server,
+`~/apps/streamingengine`, with `docker compose` and the `.env` next to it.
 
-### Phase A: GitHub Actions Pipeline
-1. **Trigger Engine**: Pushing code via `git push origin main` triggers the CI runner pipeline.
-2. **Code Generation**: The cloud spins up an `ubuntu-latest` worker, runs `go mod download`, and dynamically constructs templates using `mage generate`.
-3. **Multi-Arch Docker Build & GHCR Cache**: GitHub utilizes `docker/build-push-action` to compile your Golang framework to simultaneously support hardware (`linux/amd64` and `linux/arm64`). It pushes this packaged image dynamically tagged securely into **GitHub Container Registry (GHCR)**.
+```bash
+cd ~/apps/streamingengine
+git pull
+docker compose up -d --build     # restarts LiveKit: do it when no one is live
+docker compose ps
+docker compose logs -f livekit
+```
 
-### Phase B: VPS Deployment Mapping (Appleboy SSH)
-1. **Extrusion Start**: The Action injects its SSH Secret strings and successfully authenticates into your Contabo Ubuntu Server (`vmi3227933`).
-2. **Registry Login**: Your VPS runs a Personal Access Token (`GHCR_TOKEN`) to establish trust with GitHub's Docker image vault.
-3. **Update Sequence & Swap**: 
-   - It pulls down the newest `latest` image tag containing your changes.
-   - It forcefully stops (`docker stop livekit-engine`) and removes the active instance.
-4. **Data Sync**: The runner base64-encodes your newest `livekit.yaml` contents, transfers over network arrays, and reconstructs the pristine config file locally in `/home/livekit_engine/livekit.yaml`.
-5. **Wakeup & Port Restructure**: Docker fires up the LiveKit container permanently attached to the new codebase.
-# livekit_engine
+`.env` (copy `.env.example`): `NODE_IP` (the server's public IP),
+`LIVEKIT_KEYS` (`key: secret`, with the space; overrides `livekit.yaml`),
+`LIVEKIT_METRICS_USER` / `LIVEKIT_METRICS_PASSWORD`.
+
+Containers: `livekit-engine` (ports 7880, 7881, 7882/udp, 50000-50020/udp,
+6789), `livekit-node-exporter` (host network, 9100) and the one-shot
+`metrics-auth` that prepares their configs on every `up`.
+
+### One-time move from the old `docker run` deploy
+
+The old GitHub Actions deploy started `livekit-engine` with `docker run` from
+`/home/livekit_engine`. Once, when no one is live:
+
+```bash
+docker stop livekit-engine livekit-node-exporter 2>/dev/null; docker rm livekit-engine livekit-node-exporter 2>/dev/null
+cd ~/apps/streamingengine && git pull
+# add any missing lines from .env.example to .env (LIVEKIT_METRICS_USER / LIVEKIT_METRICS_PASSWORD)
+docker compose up -d --build
+```
 
 ## 📊 7. Server Monitor metrics (Maya Live admin panel)
 
-The Maya Live admin page **Server Monitor → LiveKit Engine** reads rooms and
-participants from the LiveKit API. For the LiveKit host's CPU, memory, load,
-network and media bandwidth it scrapes two Prometheus endpoints on this server:
+The Maya Live admin page **Server Monitor → Streaming Server** shows this
+server's CPU, memory, disk, disk IO and network (node-exporter, port 9100)
+plus LiveKit's media bandwidth and process CPU/RAM (LiveKit exporter, port
+6789), next to rooms and participants from the LiveKit API.
 
-| Port | Exporter | What |
-|---|---|---|
-| 6789 | LiveKit (`prometheus.port` in `livekit.yaml`) | rooms, participants, tracks, media bytes in/out, LiveKit process CPU/RAM |
-| 9100 | `node-exporter` service in `docker-compose.yml` | host CPU, memory, load, disk, network |
+- Set `LIVEKIT_METRICS_PASSWORD` (letters/digits, e.g. `openssl rand -hex 24`)
+  and `LIVEKIT_METRICS_USER` (default `monitor`) in `.env`, then
+  `docker compose up -d`. Both exporters then require that login and listen on
+  all interfaces. Without a password, LiveKit metrics are off and node-exporter
+  listens on 127.0.0.1 only.
+- In the admin panel → **Streaming Engine** → *Server Monitor: LiveKit host
+  metrics*: enter the same **Metrics username** and **Metrics password**. The
+  metrics URLs default to the LiveKit URL's host on ports 6789 and 9100.
+- Check on this server:
 
-Both listen on **127.0.0.1 only** by default. Never open them to the internet:
-only the backend server may reach them.
+  ```bash
+  curl -s -u monitor:PASSWORD http://localhost:6789/metrics | head -3
+  curl -s -u monitor:PASSWORD http://localhost:9100/metrics | head -3
+  curl -s -o /dev/null -w '%{http_code}\n' http://localhost:9100/metrics   # 401 without login
+  ```
 
-### Deploy steps
+- Optional extra layer: only the backend server may connect
+  (`BACKEND_IP` = the backend VPS's public IP):
 
-Production is deployed by `.github/workflows/docker.yaml` on every push to
-`main` (it uploads `livekit.yaml` and runs `docker run` for `livekit-engine`
-and `livekit-node-exporter`). `docker-compose.yml` has the same services for
-compose-based installs.
-
-1. GitHub → this repo → Settings → Secrets and variables → Actions →
-   **Secrets**: `METRICS_USER` (e.g. `monitor`) and `METRICS_PASSWORD`
-   (a long random string of letters/digits, e.g. `openssl rand -hex 24`).
-   With `METRICS_PASSWORD` set, the deploy turns on basic auth for both
-   exporters (LiveKit `prometheus.username/password`, node-exporter
-   `--web.config.file` with a bcrypt hash) and only then listens on all
-   interfaces. Without it both stay on 127.0.0.1.
-2. Recommended in addition, on the LiveKit server (`BACKEND_IP` = the backend
-   VPS's public IP):
-
-   ```bash
-   sudo ufw allow from BACKEND_IP to any port 9100 proto tcp
-   sudo ufw deny 9100/tcp
-   # 6789 is published by Docker, which bypasses ufw:
-   sudo iptables -I DOCKER-USER -p tcp --dport 6789 ! -s BACKEND_IP -j DROP
-   sudo apt-get install -y iptables-persistent && sudo netfilter-persistent save
-   ```
-
-3. Re-run the "docker" workflow (Actions → Run workflow) when no one is live:
-   the deploy restarts LiveKit.
-4. On the backend server's `.env`: `LIVEKIT_METRICS_USER` /
-   `LIVEKIT_METRICS_PASSWORD` = the same values, then recreate the backend
-   container. The admin Server Monitor scrapes `http://<LiveKit host>:6789`
-   and `:9100` by default, so no URL has to be typed.
-
-Optional overrides (repo **Variables**): `LIVEKIT_METRICS_BIND`,
-`NODE_EXPORTER_LISTEN`.
-
-Check: from the backend server `curl -s http://LIVEKIT_IP:6789/metrics | head`
-and `curl -s http://LIVEKIT_IP:9100/metrics | head` answer; from any other
-machine both time out.
-
-
-### Admin panel
-
-Streaming Engine → **Server Monitor: LiveKit host metrics**:
-
-- LiveKit metrics URL: `http://LIVEKIT_IP:6789/metrics`
-- Node exporter URL: `http://LIVEKIT_IP:9100/metrics`
+  ```bash
+  sudo ufw allow from BACKEND_IP to any port 9100 proto tcp && sudo ufw deny 9100/tcp
+  sudo iptables -I DOCKER-USER -p tcp --dport 6789 ! -s BACKEND_IP -j DROP   # Docker ports skip ufw
+  sudo apt-get install -y iptables-persistent && sudo netfilter-persistent save
+  ```
