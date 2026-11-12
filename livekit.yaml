@@ -9,9 +9,9 @@ rtc:
   port_range_start: 50000
   port_range_end: 50020
   use_external_ip: false
-  node_ip: 144.91.115.71
+  node_ip: 213.199.39.3
 keys:
-  APIcLPShdtsfCR9: p7Lf5xQddkm2n0edpDBQTHfAaAge9yBgHFK1cMgsmaeB
+  APIcLPShdtsfCR9: emonLf5xQddkm2n0edpDBQTHfAaAge9yBgHFK1cMgsmaeB
 
 logging:
   level: debug
