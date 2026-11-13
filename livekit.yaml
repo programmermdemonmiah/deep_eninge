@@ -6,15 +6,14 @@ bind_addresses:
 
 rtc:
   tcp_port: 7881
-  port_range_start: 50000
-  port_range_end: 50020
+  udp_port: 7882
   use_external_ip: false
   node_ip: 213.199.39.3
 keys:
   APIcLPShdtsfCR9: emonLf5xQddkm2n0edpDBQTHfAaAge9yBgHFK1cMgsmaeB
 
 logging:
-  level: debug
+  level: info
 
 # Prometheus metrics for the Maya Live admin Server Monitor (rooms,
 # participants, media bandwidth, LiveKit process CPU/memory).
@@ -23,3 +22,6 @@ logging:
 # Optional basic auth: add username/password here on the server only.
 prometheus:
   port: 6789
+turn:
+  enabled: true
+  udp_port: 3478

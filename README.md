@@ -2,6 +2,8 @@
 
 ## 📖 System Overview
 
+> **Production setup and operations:** see [docs/LIVEKIT_SERVER.md](docs/LIVEKIT_SERVER.md) (ports, host network, TURN, deploy, rollback, troubleshooting).
+
 This repository contains the completely customized **LiveKit Server Engine**. The engine acts as the core WebRTC backend to handle real-time scalable, low-latency audio/video live-streaming, chat messaging, and emoji animations for client frontend apps. It can be run natively, compiled as a binary, run in Docker, or automatically deployed to a VPS.
 
 ---
@@ -53,8 +55,7 @@ Video and audio require strict WebRTC networking pipelines.
 ```yaml
 rtc:
   tcp_port: 7881           # TCP Fallback if users are behind restrictive firewalls
-  port_range_start: 50000  # Start UDP Range Allocation 
-  port_range_end: 50020    # End UDP Range Allocation
+  udp_port: 7882           # One shared UDP port for all WebRTC media (no port range)
   use_external_ip: false   # Disables standard auto-IP detection to enforce manual IP
   node_ip: 144.91.115.71   # Your core routing table Contabo Public Server ID
 ```
@@ -108,8 +109,8 @@ The custom deployment runs exclusively inside a Docker Container environment iso
 3. **Port Map & Exposure**:
    - `7880/tcp`: HTTP Signaling, Room Management REST API, and WHIP/WHEP ingress.
    - `7881/tcp`: WebRTC ICE fallback over TCP (for users behind restricted corporate firewalls).
-   - `7882/udp`: WebRTC TURN/ICE signaling over UDP.
-   - `50000-50020/udp`: High-throughput WebRTC media packet distribution (configured in `livekit.yaml`).
+   - `7882/udp`: All WebRTC media over UDP (one muxed port, `rtc.udp_port`).
+   - `3478/udp`: Built-in TURN server for clients behind strict mobile NAT.
 4. **Health Check**: Native container health check validates LiveKit's `/` endpoint every 15s.
 
 ---
@@ -153,7 +154,7 @@ docker compose -f docker-compose.cluster.yml up -d
    ```
    
 2. **Execute Container:**
-   Boot the container and map the WebRTC Networking Ports (`7880-7882`, `50000-50020`), injecting `livekit.yaml` through Docker volumes:
+   Boot the container and map the WebRTC Networking Ports (`7880-7882`, `3478/udp`), injecting `livekit.yaml` through Docker volumes:
    
    ```bash
    docker run --rm -d \
@@ -161,7 +162,7 @@ docker compose -f docker-compose.cluster.yml up -d
      -p 7880:7880 \
      -p 7881:7881 \
      -p 7882:7882/udp \
-     -p 50000-50020:50000-50020/udp \
+     -p 3478:3478/udp \
      -v $(pwd)/livekit.yaml:/etc/livekit.yaml:ro \
      livekit-engine-local \
      --config /etc/livekit.yaml
@@ -197,8 +198,8 @@ docker compose logs -f livekit
 `LIVEKIT_KEYS` (`key: secret`, with the space; overrides `livekit.yaml`),
 `LIVEKIT_METRICS_USER` / `LIVEKIT_METRICS_PASSWORD`.
 
-Containers: `livekit-engine` (ports 7880, 7881, 7882/udp, 50000-50020/udp,
-6789), `livekit-node-exporter` (host network, 9100) and the one-shot
+Containers: `livekit-engine` (host network: 7880, 7881, 7882/udp,
+3478/udp, 6789), `livekit-node-exporter` (host network, 9100) and the one-shot
 `metrics-auth` that prepares their configs on every `up`.
 
 ### One-time move from the old `docker run` deploy
