@@ -13,6 +13,9 @@ services:
     image: httpd:2.4-alpine
     restart: "no"
     environment:
+      # Fail fast: `docker compose up` stops here when .env lacks these.
+      NODE_IP: ${NODE_IP:?NODE_IP (server public IP) must be set in .env}
+      LIVEKIT_KEYS: ${LIVEKIT_KEYS:?LIVEKIT_KEYS ("key: secret") must be set in .env}
       LIVEKIT_METRICS_USER: ${LIVEKIT_METRICS_USER:-monitor}
       LIVEKIT_METRICS_PASSWORD: ${LIVEKIT_METRICS_PASSWORD:-}
       NODE_EXPORTER_LISTEN: ${NODE_EXPORTER_LISTEN:-}
@@ -53,7 +56,8 @@ services:
     depends_on:
       metrics-auth:
         condition: service_completed_successfully
-    # NODE_IP and LIVEKIT_KEYS ("key: secret") from .env override livekit.yaml.
+    # Every server-specific value comes from .env: NODE_IP, LIVEKIT_KEYS and
+    # any LIVEKIT_<yaml.path> override (e.g. LIVEKIT_RTC_TCP_PORT).
     env_file:
       - path: .env
         required: false

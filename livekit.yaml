@@ -7,8 +7,10 @@ bind_addresses:
 rtc:
   tcp_port: 7881
   udp_port: 7882
+  # The public IP sent to apps as the ICE candidate comes from NODE_IP in
+  # .env (docker compose refuses to start without it). Do not hardcode it
+  # here: a stale IP makes every live stream fail with an ICE timeout.
   use_external_ip: false
-  node_ip: 213.199.39.3
   # Per-viewer bandwidth control: the SFU sends each viewer the simulcast
   # layer their network can carry (180p on a weak link, 720p on a good one).
   # allow_pause: when even the lowest video layer does not fit, pause that
@@ -16,8 +18,8 @@ rtc:
   congestion_control:
     enabled: true
     allow_pause: true
-keys:
-  APIcLPShdtsfCR9: emonLf5xQddkm2n0edpDBQTHfAaAge9yBgHFK1cMgsmaeB
+# API key/secret come from LIVEKIT_KEYS in .env ("key: secret").
+# No secret is stored in git.
 
 logging:
   level: info

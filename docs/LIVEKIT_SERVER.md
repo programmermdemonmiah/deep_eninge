@@ -80,13 +80,11 @@ bind_addresses: ["0.0.0.0"]
 rtc:
   tcp_port: 7881
   udp_port: 7882          # one UDP port for all media; do not add port_range_*
-  use_external_ip: false
-  node_ip: 213.199.39.3   # public IP advertised to clients
+  use_external_ip: false # public IP comes from NODE_IP in .env, never hardcoded
   congestion_control:     # per-viewer layer by bandwidth (180p..720p)
     enabled: true
     allow_pause: true     # too weak for any video: pause video, keep audio
-keys:
-  <API_KEY>: <API_SECRET> # must match system_streaming_engine in the backend DB
+# keys: none in git; LIVEKIT_KEYS in .env must match the backend admin panel
 logging:
   level: info
 prometheus:
@@ -105,8 +103,11 @@ The `metrics-auth` service in `docker-compose.yml` copies this file into the
 
 | Variable | Effect |
 |---|---|
-| `NODE_IP` | Public IP advertised to clients. Overrides `rtc.node_ip`. |
-| `LIVEKIT_KEYS` | `key: secret`. Overrides `keys:`. |
+| `NODE_IP` | **Required.** Public IP advertised to clients (ICE). `docker compose up` refuses to start without it. A wrong IP gives "media connection timed out (ICE)" in the app. |
+| `LIVEKIT_KEYS` | **Required.** `key: secret`. Not stored in `livekit.yaml`. |
+| `UDP_PORT`, `LIVEKIT_TURN_UDP_PORT` | Override `rtc.udp_port` (7882) / `turn.udp_port` (3478). |
+| `LIVEKIT_LOGGING_LEVEL` | `debug`/`info`/`warn`/`error`. Overrides `logging.level`. |
+| any `LIVEKIT_<yaml_path>` | Overrides that `livekit.yaml` key, e.g. `LIVEKIT_RTC_TCP_PORT` for `rtc.tcp_port`. |
 | `LIVEKIT_PORT`, `LIVEKIT_RTC_TCP_PORT` | Override `port` / `rtc.tcp_port` (keep 7880 / 7881). |
 | `LIVEKIT_METRICS_USER`, `LIVEKIT_METRICS_PASSWORD` | Metrics login for 6789 and 9100. |
 | `LIVEKIT_RTC_PORT_RANGE_START/END` | **Must not be set.** Every `LIVEKIT_*` variable overrides `livekit.yaml`, and a port range takes priority over `rtc.udp_port`. With them set, LiveKit silently goes back to the 21-port range. |
