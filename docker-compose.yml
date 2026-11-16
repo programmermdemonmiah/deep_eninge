@@ -14,8 +14,8 @@ services:
     restart: "no"
     environment:
       # Fail fast: `docker compose up` stops here when .env lacks these.
-      NODE_IP: ${NODE_IP:?NODE_IP (server public IP) must be set in .env}
-      LIVEKIT_KEYS: ${LIVEKIT_KEYS:?LIVEKIT_KEYS ("key: secret") must be set in .env}
+      NODE_IP: '${NODE_IP:?set NODE_IP (server public IP) in .env}'
+      LIVEKIT_KEYS: '${LIVEKIT_KEYS:?set LIVEKIT_KEYS (key and secret) in .env}'
       LIVEKIT_METRICS_USER: ${LIVEKIT_METRICS_USER:-monitor}
       LIVEKIT_METRICS_PASSWORD: ${LIVEKIT_METRICS_PASSWORD:-}
       NODE_EXPORTER_LISTEN: ${NODE_EXPORTER_LISTEN:-}
