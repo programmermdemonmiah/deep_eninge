@@ -82,6 +82,9 @@ rtc:
   udp_port: 7882          # one UDP port for all media; do not add port_range_*
   use_external_ip: false
   node_ip: 213.199.39.3   # public IP advertised to clients
+  congestion_control:     # per-viewer layer by bandwidth (180p..720p)
+    enabled: true
+    allow_pause: true     # too weak for any video: pause video, keep audio
 keys:
   <API_KEY>: <API_SECRET> # must match system_streaming_engine in the backend DB
 logging:

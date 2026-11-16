@@ -9,6 +9,13 @@ rtc:
   udp_port: 7882
   use_external_ip: false
   node_ip: 213.199.39.3
+  # Per-viewer bandwidth control: the SFU sends each viewer the simulcast
+  # layer their network can carry (180p on a weak link, 720p on a good one).
+  # allow_pause: when even the lowest video layer does not fit, pause that
+  # viewer's video and keep audio, instead of freezing everything.
+  congestion_control:
+    enabled: true
+    allow_pause: true
 keys:
   APIcLPShdtsfCR9: emonLf5xQddkm2n0edpDBQTHfAaAge9yBgHFK1cMgsmaeB
 
