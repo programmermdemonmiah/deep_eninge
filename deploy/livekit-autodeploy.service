@@ -5,5 +5,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh /home/livestreamingengine/apps/streamingengine/deploy/autodeploy.sh
+# Template only: deploy/install-autodeploy.sh writes the real unit with this
+# server's path and user.
+ExecStart=/bin/sh /home/streamingengine/apps/streamingengine/deploy/autodeploy.sh
 TimeoutStartSec=1800

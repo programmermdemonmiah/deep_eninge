@@ -142,11 +142,12 @@ few people are live.
 Install once (as root on the server):
 
 ```bash
-cd /home/livestreamingengine/apps/streamingengine
-cp deploy/livekit-autodeploy.service deploy/livekit-autodeploy.timer /etc/systemd/system/
-systemctl daemon-reload
-systemctl enable --now livekit-autodeploy.timer
+sudo sh /home/streamingengine/apps/streamingengine/deploy/install-autodeploy.sh
 ```
+
+The installer writes the systemd unit for the folder it lives in and the
+user that owns it, so it works whatever the server user is called. Run it
+again after moving the checkout. Remove with `... install-autodeploy.sh uninstall`.
 
 Status and history:
 

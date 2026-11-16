@@ -10,11 +10,14 @@
 # few seconds (the app reconnects by itself). Pushes that touch only docs do
 # not trigger a deploy.
 #
-# Install: see docs/LIVEKIT_SERVER.md, "Auto-deploy".
+# Install (as root, from the repo folder): sh deploy/install-autodeploy.sh
 set -eu
 
-APP_DIR=${APP_DIR:-/home/livestreamingengine/apps/streamingengine}
-APP_USER=${APP_USER:-livestreamingengine}
+# Defaults come from where this script lives, so the same file works for any
+# server user (e.g. /home/streamingengine/apps/streamingengine).
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+APP_DIR=${APP_DIR:-$(dirname -- "$SCRIPT_DIR")}
+APP_USER=${APP_USER:-$(stat -c %U "$APP_DIR")}
 BRANCH=${BRANCH:-main}
 LOCK=/run/livekit-autodeploy.lock
 
