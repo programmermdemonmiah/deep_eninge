@@ -1,0 +1,9 @@
+[Unit]
+Description=Maya Live LiveKit auto-deploy (pull main, docker compose up)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /home/livestreamingengine/apps/streamingengine/deploy/autodeploy.sh
+TimeoutStartSec=1800

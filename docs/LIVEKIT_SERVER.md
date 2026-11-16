@@ -125,6 +125,37 @@ docker compose up -d
 are running at that moment (the app reconnects by itself), so deploy when few
 people are live.
 
+### Auto-deploy
+
+The server checks `origin/main` every 2 minutes (systemd timer
+`livekit-autodeploy.timer`, script `deploy/autodeploy.sh`). On new commits it
+fast-forwards the checkout and runs `docker compose up -d --build`. The Go
+build uses BuildKit cache mounts, so only changed packages recompile. Pushes
+that touch only docs/markdown/.github fast-forward without a restart. Hand
+edits on the server are stashed first (`git stash list`), never lost.
+
+A push that changes `livekit.yaml`, `docker-compose.yml` or the code recreates
+`livekit-engine`, which drops running lives for a few seconds. Push those when
+few people are live.
+
+Install once (as root on the server):
+
+```bash
+cd /home/livestreamingengine/apps/streamingengine
+cp deploy/livekit-autodeploy.service deploy/livekit-autodeploy.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now livekit-autodeploy.timer
+```
+
+Status and history:
+
+```bash
+systemctl list-timers livekit-autodeploy.timer
+journalctl -u livekit-autodeploy --since today
+```
+
+Pause it: `systemctl stop livekit-autodeploy.timer` (`start` to resume).
+
 ## 7. Verify after a deploy
 
 ```bash

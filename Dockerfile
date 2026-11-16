@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # ==========================================
 # Stage 1: Build LiveKit Server binary
 # ==========================================
@@ -12,7 +13,7 @@ WORKDIR /workspace
 
 # Cache Go modules layer
 COPY go.mod go.sum ./
-RUN go mod download
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
 
 # Copy application source code
 COPY cmd/ cmd/
@@ -23,10 +24,15 @@ COPY version/ version/
 
 # Compile statically linked binary with stripped symbols
 # Uses TARGETARCH when provided (e.g. buildx multi-arch), or defaults to native Go arch
-RUN if [ -n "$TARGETARCH" ]; then export GOARCH="$TARGETARCH"; fi && \
+# Module and build caches persist between builds (BuildKit cache mounts), so
+# a redeploy only recompiles changed packages instead of the whole server
+# (no -a: that forced a full rebuild every time).
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    if [ -n "$TARGETARCH" ]; then export GOARCH="$TARGETARCH"; fi && \
     CGO_ENABLED=0 GOOS=linux go build \
     -ldflags "-s -w" \
-    -a -o /workspace/livekit-server ./cmd/server
+    -o /workspace/livekit-server ./cmd/server
 
 # ==========================================
 # Stage 2: Minimal & secure runtime container
@@ -48,9 +54,9 @@ COPY livekit.yaml /etc/livekit.yaml
 # Expose standard LiveKit ports:
 # 7880/tcp: HTTP API, WebSocket signaling & WebRTC HTTP ingress
 # 7881/tcp: WebRTC over TCP (fallback for restrictive firewalls)
-# 7882/udp: WebRTC over UDP / TURN signaling
-# 50000-50020/udp: WebRTC UDP media port range
-EXPOSE 7880 7881 7882/udp 50000-50020/udp
+# 7882/udp: WebRTC over UDP (one muxed port, rtc.udp_port)
+# 3478/udp: built-in TURN
+EXPOSE 7880 7881 7882/udp 3478/udp
 
 # Healthcheck checking the root status handler
 HEALTHCHECK --interval=15s --timeout=5s --start-period=5s --retries=3 \
